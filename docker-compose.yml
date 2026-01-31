@@ -1,0 +1,77 @@
+services:
+  # Backend API Service
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: reel-cutter-backend:latest
+    container_name: reel-cutter-backend
+
+    # Enable NVIDIA GPU support
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [ gpu ]
+
+    # Environment variables
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - HOST=0.0.0.0
+      - PORT=8000
+      - OUTPUT_DIR=/app/output
+      - UPLOAD_DIR=/app/uploads
+      - TEMP_DIR=/app/temp
+      - LOG_LEVEL=INFO
+
+    # Load API key from .env file
+    env_file:
+      - .env
+
+    # Mount volumes for persistent data
+    volumes:
+      - ./videos:/app/videos:ro # Input videos (read-only)
+      - ./output:/app/output # Output directory
+      - ./uploads:/app/uploads # Uploaded files
+      - ./.env:/app/.env:ro # API keys (read-only)
+
+    ports:
+      - "8000:8000"
+
+    # Keep running
+    restart: unless-stopped
+
+    # Health check
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8000/api/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Frontend Web UI Service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: reel-cutter-frontend:latest
+    container_name: reel-cutter-frontend
+
+    ports:
+      - "3000:80"
+
+    depends_on:
+      - backend
+
+    environment:
+      - VITE_API_URL=http://localhost:8000
+
+    restart: unless-stopped
+
+# Named volumes for data persistence
+volumes:
+  output_data:
+  upload_data:
